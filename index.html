@@ -170,7 +170,6 @@ function render(canvas, p) {
   const k = S / SPAN;
   const X = x => (x + SPAN / 2) * k;
   const Y = y => (SPAN / 2 - y) * k;
-  const lw = Math.max(0.6, S / 1728);   // ≈ matplotlib lw=0.5 on a 12" figure
 
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
@@ -197,20 +196,12 @@ function render(canvas, p) {
     off.width = bw; off.height = bh;
     o.setTransform(1, 0, 0, 1, -bx, -by);
 
-    // quad: fill + white edge
+    // quad
     o.globalCompositeOperation = 'source-over';
     o.beginPath();
     pts.forEach(([x, y], j) => j ? o.lineTo(X(x), Y(y)) : o.moveTo(X(x), Y(y)));
     o.closePath();
     o.fillStyle = color; o.fill();
-    o.strokeStyle = '#fff'; o.lineWidth = lw; o.lineJoin = 'round'; o.stroke();
-
-    // white edge along the circles, only where the quad exists
-    o.globalCompositeOperation = 'source-atop';
-    o.lineWidth = 2 * lw;
-    for (const [x, y, r] of circles) {
-      o.beginPath(); o.arc(X(x), Y(y), r * k, 0, 2 * Math.PI); o.stroke();
-    }
 
     // subtract the circles
     o.globalCompositeOperation = 'destination-out';

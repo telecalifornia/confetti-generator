@@ -173,7 +173,7 @@ def render_artwork(num_elements=300, r_min=0.35, r_max=0.55,
             geoms = [shape] if isinstance(shape, Polygon) else shape.geoms
             for poly in geoms:
                 x, y = poly.exterior.xy
-                ax.fill(x, y, color=color, alpha=alpha, ec='white', lw=0.5)
+                ax.fill(x, y, color=color, alpha=alpha, lw=0)
 
     ax.axis('off')
     plt.tight_layout()
