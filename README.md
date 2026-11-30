@@ -2,10 +2,12 @@
 
 Generative art by subtraction: each *confetto* is a near-rectangular quadrilateral minus the union of the circles centred on its vertices.
 
+**▶ Try it in your browser: [telecalifornia.github.io/confetti-generator](https://telecalifornia.github.io/confetti-generator/)**
+
 | | |
 |---|---|
 | ![bauhaus](examples/bauhaus.png) | ![vaporwave](examples/vaporwave.png) |
-| ![arid, thin shapes](examples/arid_thin.png) | ![bauhaus classic, compact shapes](examples/bauhaus-classic_compact.png) |
+| ![arid, thin shapes](examples/arid_thin.png) | ![bauhaus classic, spiky shapes](examples/bauhaus-classic_spiky.png) |
 
 ## How it works
 
@@ -36,8 +38,8 @@ python confetti_generator.py --list-palettes
 | Option | Default | Description |
 |---|---|---|
 | `-n`, `--num` | 300 | number of confetti |
-| `--r-min` | 0.55 | lower radius bound (fraction of vertex distance) |
-| `--r-max` | 0.80 | upper radius bound |
+| `--r-min` | 0.35 | lower radius bound (fraction of vertex distance) |
+| `--r-max` | 0.55 | upper radius bound |
 | `-p`, `--palette` | `bauhaus` | `bauhaus`, `bauhaus-classic`, `industrial`, `vaporwave`, `arid` |
 | `-s`, `--seed` | random | the same seed gives the same image |
 | `-o`, `--output` | — | output file (`.png`, `.svg`, `.pdf`…) |
@@ -47,11 +49,13 @@ python confetti_generator.py --list-palettes
 
 | `r_min` – `r_max` | Result |
 |---|---|
+| 0.20 – 0.40 | small circles → full shapes, almost pebbles |
+| 0.35 – 0.55 | plump confetti (default) |
+| 0.55 – 0.80 | spiky stars, deeper bites |
+| 0.70 – 0.90 | large circles → thin, filiform shapes |
 | 0.40 – 0.95 | very variable shapes |
-| 0.55 – 0.80 | balanced (default) |
-| 0.60 – 0.70 | almost constant, very geometric |
-| 0.70 – 0.90 | large circles → thin, spiky shapes |
-| 0.40 – 0.55 | small circles → full, compact shapes |
+
+The web version (`index.html`) is a JavaScript port of the same geometry, so it needs no installation. It uses a different random generator, so a given seed does not produce the same image in Python and in the browser.
 
 You can also use it as a module:
 

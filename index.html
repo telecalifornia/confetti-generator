@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>confetti-generator</title>
+<meta name="description" content="Generative art by subtraction: quadrilaterals minus the circles on their vertices.">
+<style>
+  :root {
+    --paper: #F5F5F0;
+    --ink: #1f1f1d;
+    --muted: #7a7a72;
+    --line: #dcdcd3;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: var(--mono); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 32px; max-width: 1240px; margin: 0 auto; padding: 32px; min-height: 100vh; }
+  .stage { display: flex; align-items: center; justify-content: center; }
+  canvas { width: 100%; max-width: min(100%, calc(100vh - 64px)); aspect-ratio: 1;
+    display: block; box-shadow: 0 1px 0 var(--line), 0 0 0 1px var(--line); }
+  aside { display: flex; flex-direction: column; gap: 22px; padding-top: 4px; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: .02em; }
+  .sub { color: var(--muted); margin: 6px 0 0; line-height: 1.5; }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; }
+  label { text-transform: uppercase; letter-spacing: .08em; font-size: 11px; color: var(--muted); }
+  output { font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; accent-color: var(--ink); margin: 0; }
+  .palettes { display: flex; flex-direction: column; gap: 6px; }
+  .pal { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid transparent;
+    background: none; cursor: pointer; font: inherit; color: inherit; text-align: left; }
+  .pal:hover { border-color: var(--line); }
+  .pal[aria-pressed=true] { border-color: var(--ink); }
+  .sw { display: flex; outline: 1px solid var(--line); }
+  .sw span { width: 14px; height: 14px; display: block; }
+  .seed { display: flex; gap: 6px; }
+  .seed input { flex: 1; min-width: 0; font: inherit; padding: 7px 8px; background: transparent;
+    border: 1px solid var(--line); color: inherit; }
+  button.act { font: inherit; padding: 9px 12px; border: 1px solid var(--ink); background: var(--ink);
+    color: var(--paper); cursor: pointer; }
+  button.act.ghost { background: transparent; color: var(--ink); }
+  button.act:hover { opacity: .85; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  footer { margin-top: auto; color: var(--muted); line-height: 1.6; }
+  footer a { color: inherit; }
+  @media (max-width: 820px) {
+    main { grid-template-columns: 1fr; padding: 16px; gap: 20px; }
+    canvas { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="stage"><canvas id="cv" aria-label="Generated artwork"></canvas></div>
+  <aside>
+    <div>
+      <h1>confetti-generator</h1>
+      <p class="sub">Quadrilaterals (80°–100°) minus the union of the circles on their vertices.</p>
+    </div>
+
+    <div class="field">
+      <div class="row"><label for="num">Confetti</label><output id="numV"></output></div>
+      <input id="num" type="range" min="20" max="1500" step="10">
+    </div>
+    <div class="field">
+      <div class="row"><label for="rmin">r_min</label><output id="rminV"></output></div>
+      <input id="rmin" type="range" min="0.10" max="0.95" step="0.01">
+    </div>
+    <div class="field">
+      <div class="row"><label for="rmax">r_max</label><output id="rmaxV"></output></div>
+      <input id="rmax" type="range" min="0.15" max="1.00" step="0.01">
+    </div>
+
+    <div class="field">
+      <label>Palette</label>
+      <div class="palettes" id="pals"></div>
+    </div>
+
+    <div class="field">
+      <label for="seed">Seed</label>
+      <div class="seed">
+        <input id="seed" type="number" min="0" step="1">
+        <button class="act ghost" id="dice" title="New random seed">↻</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="act" id="regen">Regenerate</button>
+      <button class="act ghost" id="dl">Download PNG</button>
+    </div>
+
+    <footer>
+      Same seed + settings = same image. The link in the address bar keeps your settings.<br>
+      <a href="https://github.com/telecalifornia/confetti-generator">Source on GitHub</a> · MIT
+    </footer>
+  </aside>
+</main>
+
+<script>
+// ---------------------------------------------------------------------------
+// Palettes (same as confetti_generator.py)
+// ---------------------------------------------------------------------------
+const PALETTES = {
+  "bauhaus":         ['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51'],
+  "bauhaus-classic": ['#E63946', '#F1FAEE', '#A8DADC', '#457B9D', '#1D3557'],
+  "industrial":      ['#2B2B2B', '#7F8C8D', '#BDC3C7', '#E5E7E9', '#000000'],
+  "vaporwave":       ['#5E48E8', '#00CFFA', '#FF00A6', '#4900FF', '#BC13FE'],
+  "arid":            ['#BC6C25', '#DDA15E', '#FEFAE0', '#606C38', '#283618'],
+};
+const BACKGROUND = '#F5F5F0';
+const SPAN = 116;   // world units shown across the canvas (centre ±58)
+
+// Seeded PRNG (mulberry32)
+function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Geometry: port of create_confetti()
+// ---------------------------------------------------------------------------
+function createConfetti(R, ox, oy, scale, rMin, rMax) {
+  const U = (a, b) => a + (b - a) * R();
+  const d = scale * 5;
+
+  // 1. quadrilateral with angles constrained to 80°–100°
+  const w = U(d * 0.5, d), h = U(d * 0.5, d);
+  const theta = U(0, 2 * Math.PI);
+  const base = [[w / 2, h / 2], [-w / 2, h / 2], [-w / 2, -h / 2], [w / 2, -h / 2]];
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const tan10 = Math.tan(10 * Math.PI / 180);
+
+  const pts = base.map(([x, y]) => {
+    const dist = Math.hypot(x, y);
+    const dx = x / dist, dy = y / dist;     // radial unit vector
+    const tx = -dy, ty = dx;                // tangential unit vector
+    const rp = U(-d * 0.15, d * 0.15);
+    const tp = U(-dist * tan10 * 0.5, dist * tan10 * 0.5);
+    const px = x + dx * rp + tx * tp, py = y + dy * rp + ty * tp;
+    return [ox + c * px - s * py, oy + s * px + c * py];
+  });
+
+  // 2. circles on the vertices, radius proportional to distance from centre
+  const lo = Math.max(0, Math.min(rMin, 0.99));
+  const hi = Math.max(lo + 0.05, Math.min(rMax, 1.0));
+  const circles = pts.map(([x, y]) => {
+    const dist = Math.hypot(x - ox, y - oy);
+    return [x, y, U(dist * lo, dist * hi)];
+  });
+
+  // 3. shape = quad − ⋃ circles (done with canvas compositing in draw)
+  return { pts, circles };
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+function render(canvas, p) {
+  const S = canvas.width;
+  const ctx = canvas.getContext('2d');
+  const k = S / SPAN;
+  const X = x => (x + SPAN / 2) * k;
+  const Y = y => (SPAN / 2 - y) * k;
+  const lw = Math.max(0.6, S / 1728);   // ≈ matplotlib lw=0.5 on a 12" figure
+
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = BACKGROUND;
+  ctx.fillRect(0, 0, S, S);
+
+  const R = rng(p.seed);
+  const colors = PALETTES[p.palette];
+  const off = document.createElement('canvas');
+  const o = off.getContext('2d');
+
+  for (let i = 0; i < p.num; i++) {
+    const ox = -50 + 100 * R(), oy = -50 + 100 * R();
+    const scale = 0.5 + 1.5 * R();
+    const { pts, circles } = createConfetti(R, ox, oy, scale, p.rmin, p.rmax);
+    const color = colors[Math.floor(R() * colors.length)];
+    const alpha = 0.6 + 0.3 * R();
+
+    // bounding box of the quad in pixels (the result is contained in it)
+    const xs = pts.map(q => X(q[0])), ys = pts.map(q => Y(q[1]));
+    const bx = Math.floor(Math.min(...xs) - 2), by = Math.floor(Math.min(...ys) - 2);
+    const bw = Math.ceil(Math.max(...xs) + 2) - bx, bh = Math.ceil(Math.max(...ys) + 2) - by;
+    if (bw <= 0 || bh <= 0) continue;
+    off.width = bw; off.height = bh;
+    o.setTransform(1, 0, 0, 1, -bx, -by);
+
+    // quad: fill + white edge
+    o.globalCompositeOperation = 'source-over';
+    o.beginPath();
+    pts.forEach(([x, y], j) => j ? o.lineTo(X(x), Y(y)) : o.moveTo(X(x), Y(y)));
+    o.closePath();
+    o.fillStyle = color; o.fill();
+    o.strokeStyle = '#fff'; o.lineWidth = lw; o.lineJoin = 'round'; o.stroke();
+
+    // white edge along the circles, only where the quad exists
+    o.globalCompositeOperation = 'source-atop';
+    o.lineWidth = 2 * lw;
+    for (const [x, y, r] of circles) {
+      o.beginPath(); o.arc(X(x), Y(y), r * k, 0, 2 * Math.PI); o.stroke();
+    }
+
+    // subtract the circles
+    o.globalCompositeOperation = 'destination-out';
+    o.fillStyle = '#000';
+    for (const [x, y, r] of circles) {
+      o.beginPath(); o.arc(X(x), Y(y), r * k, 0, 2 * Math.PI); o.fill();
+    }
+
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(off, bx, by);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const cv = $('cv');
+const state = { num: 300, rmin: 0.35, rmax: 0.55, palette: 'bauhaus', seed: newSeed() };
+
+function newSeed() { return Math.floor(Math.random() * 1e6); }
+
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const num = parseInt(h.get('n')), rmin = parseFloat(h.get('rmin')), rmax = parseFloat(h.get('rmax'));
+  const seed = parseInt(h.get('s')), pal = h.get('p');
+  if (num > 0) state.num = Math.min(num, 1500);
+  if (rmin >= 0) state.rmin = rmin;
+  if (rmax >= 0) state.rmax = rmax;
+  if (seed >= 0) state.seed = seed;
+  if (pal in PALETTES) state.palette = pal;
+}
+
+function writeHash() {
+  const h = `n=${state.num}&rmin=${state.rmin.toFixed(2)}&rmax=${state.rmax.toFixed(2)}&p=${state.palette}&s=${state.seed}`;
+  history.replaceState(null, '', '#' + h);
+}
+
+function sizeCanvas() {
+  const css = cv.getBoundingClientRect().width || 800;
+  const px = Math.min(2000, Math.round(css * (window.devicePixelRatio || 1)));
+  if (cv.width !== px) { cv.width = px; cv.height = px; }
+}
+
+function syncUI() {
+  $('num').value = state.num;   $('numV').textContent = state.num;
+  $('rmin').value = state.rmin; $('rminV').textContent = state.rmin.toFixed(2);
+  $('rmax').value = state.rmax; $('rmaxV').textContent = state.rmax.toFixed(2);
+  $('seed').value = state.seed;
+  document.querySelectorAll('.pal').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.p === state.palette));
+}
+
+let pending = 0;
+function draw() {
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(() => {
+    sizeCanvas();
+    render(cv, state);
+    writeHash();
+  });
+}
+
+function update() { syncUI(); draw(); }
+
+// palette buttons
+for (const [name, cols] of Object.entries(PALETTES)) {
+  const b = document.createElement('button');
+  b.className = 'pal'; b.dataset.p = name;
+  b.innerHTML = `<span class="sw">${cols.map(c => `<span style="background:${c}"></span>`).join('')}</span>${name}`;
+  b.onclick = () => { state.palette = name; update(); };
+  $('pals').appendChild(b);
+}
+
+$('num').oninput = e => { state.num = +e.target.value; update(); };
+$('rmin').oninput = e => {
+  state.rmin = +e.target.value;
+  if (state.rmax < state.rmin + 0.05) state.rmax = Math.min(1, +(state.rmin + 0.05).toFixed(2));
+  update();
+};
+$('rmax').oninput = e => {
+  state.rmax = +e.target.value;
+  if (state.rmin > state.rmax - 0.05) state.rmin = Math.max(0.1, +(state.rmax - 0.05).toFixed(2));
+  update();
+};
+$('seed').onchange = e => { const v = parseInt(e.target.value); if (v >= 0) { state.seed = v; update(); } };
+$('dice').onclick = () => { state.seed = newSeed(); update(); };
+$('regen').onclick = () => { state.seed = newSeed(); update(); };
+
+$('dl').onclick = () => {
+  const big = document.createElement('canvas');
+  big.width = big.height = 2400;
+  render(big, state);
+  big.toBlob(blob => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `confetti_${state.palette}_s${state.seed}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+};
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === ' ' || e.key === 'r') { e.preventDefault(); state.seed = newSeed(); update(); }
+});
+
+let rt;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
+
+readHash();
+update();
+</script>
+</body>
+</html>

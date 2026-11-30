@@ -39,7 +39,7 @@ PALETTES = {
 BACKGROUND = '#F5F5F0'  # Carta avorio
 
 
-def create_confetti(offset_x, offset_y, scale=1.0, r_min=0.55, r_max=0.80):
+def create_confetti(offset_x, offset_y, scale=1.0, r_min=0.35, r_max=0.55):
     """
     Genera un singolo coriandolo complesso in una posizione specifica.
 
@@ -56,14 +56,14 @@ def create_confetti(offset_x, offset_y, scale=1.0, r_min=0.55, r_max=0.80):
 
     Note sui valori consigliati
     ---------------------------
-    r_min >= 0.4, r_max <= 0.95
-    Con bounds stretti (es. 0.55–0.80) le forme sono più regolari e meno casuali.
+    r_min >= 0.1, r_max <= 0.95
+    Con bounds stretti le forme sono più regolari e meno casuali.
     Esempi:
-        r_min=0.40, r_max=0.95  →  comportamento originale, forme molto variabili
-        r_min=0.55, r_max=0.80  →  default consigliato, bilanciato
-        r_min=0.60, r_max=0.70  →  forme quasi costanti, molto geometriche
+        r_min=0.35, r_max=0.55  →  default: coriandoli pieni, "cicciotti"
+        r_min=0.20, r_max=0.40  →  cerchi piccoli → quasi ciottoli
+        r_min=0.55, r_max=0.80  →  stelline a punte, forme più scavate
         r_min=0.70, r_max=0.90  →  cerchi grandi → forme sottili/filiformi
-        r_min=0.40, r_max=0.55  →  cerchi piccoli → forme piene e compatte
+        r_min=0.40, r_max=0.95  →  forme molto variabili
     """
     d = scale * 5
 
@@ -130,7 +130,7 @@ def create_confetti(offset_x, offset_y, scale=1.0, r_min=0.55, r_max=0.80):
     return quad.difference(all_circles)
 
 
-def render_artwork(num_elements=300, r_min=0.55, r_max=0.80,
+def render_artwork(num_elements=300, r_min=0.35, r_max=0.55,
                    palette="bauhaus", seed=None, output=None, dpi=200):
     """
     Genera l'opera generativa e la mostra a schermo o la salva su file.
@@ -190,10 +190,10 @@ def main():
         description="Generative 'confetti': quadrilaterals minus circles on their vertices.")
     parser.add_argument("-n", "--num", type=int, default=300,
                         help="number of confetti (default: 300)")
-    parser.add_argument("--r-min", type=float, default=0.55,
-                        help="lower radius bound, fraction of vertex distance (default: 0.55)")
-    parser.add_argument("--r-max", type=float, default=0.80,
-                        help="upper radius bound, fraction of vertex distance (default: 0.80)")
+    parser.add_argument("--r-min", type=float, default=0.35,
+                        help="lower radius bound, fraction of vertex distance (default: 0.35)")
+    parser.add_argument("--r-max", type=float, default=0.55,
+                        help="upper radius bound, fraction of vertex distance (default: 0.55)")
     parser.add_argument("-p", "--palette", choices=PALETTES.keys(), default="bauhaus",
                         help="color palette (default: bauhaus)")
     parser.add_argument("-s", "--seed", type=int, default=None,
